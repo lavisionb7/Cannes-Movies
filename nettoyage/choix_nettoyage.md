@@ -6,7 +6,7 @@ Périmètre de l'analyse principale (longs métrages, première présentation) :
 ## 1. Nationalité
 - Constat : la nationalité du réalisateur n'est pas toujours renseignée, et certains réalisateurs ont plusieurs pays.
 - Chiffres : 77 films dont le premier réalisateur a plusieurs pays ; 33 premiers réalisateurs d'origine inconnue (« ? ») ; 85 films sans réalisateur.
-- Décision : on retient le premier pays du premier réalisateur crédité. 1032 films (14 %) sont classés « Inconnue ».
+- Décision : on retient le premier pays du premier réalisateur crédité ; si son origine est inconnue, celle du réalisateur suivant (33 films). 999 films (14 %) restent « Inconnue ». La colonne `nationalite_source` indique d'où vient la nationalité.
 
 ## 2. Sélections et format
 - Constat : certains noms de sélection sont écrits de deux façons (« Longs Métrages » / « Longs métrages »…).
@@ -24,6 +24,6 @@ Périmètre de l'analyse principale (longs métrages, première présentation) :
 - Décision : colonnes `a_synopsis` et `synopsis_source`. Les analyses fondées sur le synopsis portent surtout sur les films récents.
 
 ## 5. Palme d'or
-- Constat : la « Palme d'or du court métrage » et la « Palme d'or spéciale » sont d'autres prix ; avant 1955 et de 1964 à 1974, la récompense suprême s'appelait « Grand Prix ».
-- Chiffres : 66 Palmes d'or ; 97 récompenses suprêmes en incluant le Grand Prix historique.
-- Décision : deux colonnes, `palme_or` et `recompense_supreme` (à valider avec Yecin).
+- Constat : la récompense suprême s'est appelée « Grand Prix » avant 1955 et de 1964 à 1974, puis « Palme d'or » ; la « Palme d'or du court métrage » et la « Palme d'or spéciale » sont d'autres prix.
+- Chiffres : 97 lauréats de la Palme d'or (Grand Prix historique inclus). Années sans lauréat : 1947, 1968, 2020 (1947 : prix par genre ; 1968 : festival interrompu ; 2020 : pas de compétition).
+- Décision : une seule colonne `palme_or`, qui compte le Grand Prix des années où il était la récompense suprême (même prix, nom différent).

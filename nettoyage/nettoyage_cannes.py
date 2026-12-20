@@ -36,22 +36,34 @@ def charger(chemin):
 
 # ---------- Étape 1 : nationalité ----------
 
-def extraire_nationalite(origines):
-    """Premier pays du premier réalisateur crédité, ou 'Inconnue'."""
-    if not isinstance(origines, list) or len(origines) == 0:
-        return "Inconnue"                # pas de réalisateur ou aucune origine connue
-
-    premiere_origine = origines[0]       # origine du PREMIER réalisateur
-    for morceau in premiere_origine.split(","):
+def premier_pays(origine):
+    """'Royaume-Uni, Canada' → 'Royaume-Uni' ; ', Serbie' → 'Serbie' ; '?' ou '' → None."""
+    for morceau in str(origine).split(","):
         morceau = morceau.strip()
         if morceau and morceau != "?":
-            return morceau               # premier pays valable
-    return "Inconnue"                    # "?" ou valeur vide
+            return morceau
+    return None
+
+
+def extraire_nationalite(origines):
+    """Premier pays du premier réalisateur dont l'origine est connue.
+    Renvoie (nationalite, source) : source = 'premier réalisateur', 'réalisateur suivant' ou 'aucune'."""
+    if not isinstance(origines, list):
+        return "Inconnue", "aucune"
+
+    for position, origine in enumerate(origines):     # 1er réalisateur, puis 2e, puis 3e...
+        pays = premier_pays(origine)
+        if pays:
+            source = "premier réalisateur" if position == 0 else "réalisateur suivant"
+            return pays, source
+    return "Inconnue", "aucune"
 
 
 def nettoyer_nationalite(df):
-    """Ajoute la colonne 'nationalite'."""
-    df["nationalite"] = df["origine_realisateurs"].apply(extraire_nationalite)
+    """Ajoute les colonnes 'nationalite' et 'nationalite_source'."""
+    resultats = df["origine_realisateurs"].apply(extraire_nationalite)
+    df["nationalite"] = resultats.str[0]
+    df["nationalite_source"] = resultats.str[1]
     return df
 
 
@@ -152,22 +164,19 @@ def decouper_prix(prix):
     return resultat
 
 
-def est_palme_or(prix):
-    return any(MOTIF_PALME.match(p) for p in decouper_prix(prix))
-
-
-def est_recompense_supreme(ligne):
-    """Palme d'or, ou Grand Prix les années où il était la récompense suprême."""
-    if ligne["palme_or"]:
+def est_palme_or(ligne):
+    """Palme d'or, ou Grand Prix les années où la récompense suprême s'appelait ainsi :
+    c'est le même prix, seul le nom a changé."""
+    prix = decouper_prix(ligne["prix"])
+    if any(MOTIF_PALME.match(p) for p in prix):
         return True
     annee_grand_prix = ligne["annee"] <= 1954 or 1964 <= ligne["annee"] <= 1974
-    return annee_grand_prix and any(MOTIF_GRAND_PRIX.match(p) for p in decouper_prix(ligne["prix"]))
+    return annee_grand_prix and any(MOTIF_GRAND_PRIX.match(p) for p in prix)
 
 
 def reperer_palmes(df):
-    """Ajoute 'palme_or' (le nom exact) et 'recompense_supreme' (Palme d'or OU Grand Prix historique)."""
-    df["palme_or"] = df["prix"].apply(est_palme_or)
-    df["recompense_supreme"] = df.apply(est_recompense_supreme, axis=1)
+    """Ajoute la colonne 'palme_or' (True/False)."""
+    df["palme_or"] = df.apply(est_palme_or, axis=1)
     return df
 
 
@@ -202,6 +211,7 @@ def generer_bilan(df, brut):
     point_interrogation = origines.apply(lambda o: bool(o) and o[0].strip() == "?").sum()
     sans_real = (brut["realisateurs"].str.len() == 0).sum()
     inconnue = (df["nationalite"] == "Inconnue").sum()
+    via_suivant = (df["nationalite_source"] == "réalisateur suivant").sum()
 
     variantes = brut["selections"].apply(lambda s: any(x.strip() in CORRECTIONS for x in s)).sum()
     courts = (df["format"] == "court").sum()
@@ -226,7 +236,7 @@ Périmètre de l'analyse principale (longs métrages, première présentation) :
 ## 1. Nationalité
 - Constat : la nationalité du réalisateur n'est pas toujours renseignée, et certains réalisateurs ont plusieurs pays.
 - Chiffres : {double_nat} films dont le premier réalisateur a plusieurs pays ; {point_interrogation} premiers réalisateurs d'origine inconnue (« ? ») ; {sans_real} films sans réalisateur.
-- Décision : on retient le premier pays du premier réalisateur crédité. {inconnue} films ({pourcentage(inconnue, n)} %) sont classés « Inconnue ».
+- Décision : on retient le premier pays du premier réalisateur crédité ; si son origine est inconnue, celle du réalisateur suivant ({via_suivant} films). {inconnue} films ({pourcentage(inconnue, n)} %) restent « Inconnue ». La colonne `nationalite_source` indique d'où vient la nationalité.
 
 ## 2. Sélections et format
 - Constat : certains noms de sélection sont écrits de deux façons (« Longs Métrages » / « Longs métrages »…).
@@ -244,9 +254,9 @@ Périmètre de l'analyse principale (longs métrages, première présentation) :
 - Décision : colonnes `a_synopsis` et `synopsis_source`. Les analyses fondées sur le synopsis portent surtout sur les films récents.
 
 ## 5. Palme d'or
-- Constat : la « Palme d'or du court métrage » et la « Palme d'or spéciale » sont d'autres prix ; avant 1955 et de 1964 à 1974, la récompense suprême s'appelait « Grand Prix ».
-- Chiffres : {df["palme_or"].sum()} Palmes d'or ; {df["recompense_supreme"].sum()} récompenses suprêmes en incluant le Grand Prix historique.
-- Décision : deux colonnes, `palme_or` et `recompense_supreme` (à valider avec Yecin).
+- Constat : la récompense suprême s'est appelée « Grand Prix » avant 1955 et de 1964 à 1974, puis « Palme d'or » ; la « Palme d'or du court métrage » et la « Palme d'or spéciale » sont d'autres prix.
+- Chiffres : {df["palme_or"].sum()} lauréats de la Palme d'or (Grand Prix historique inclus). Années sans lauréat : {", ".join(str(int(a)) for a in sorted(set(df["annee"]) - set(df[df["palme_or"]]["annee"])))} (1947 : prix par genre ; 1968 : festival interrompu ; 2020 : pas de compétition).
+- Décision : une seule colonne `palme_or`, qui compte le Grand Prix des années où il était la récompense suprême (même prix, nom différent).
 """
 
 
@@ -283,6 +293,7 @@ if __name__ == "__main__":
 
     print(len(df), "films nettoyés →", FICHIER_PROPRE.name)
     print("\nNationalité inconnue :", (df["nationalite"] == "Inconnue").sum())
+    print(df["nationalite_source"].value_counts())
     print(df["nationalite"].value_counts().head(10))
     print("\nSections :\n", df["section"].value_counts())
     print("\nFormat :\n", df["format"].value_counts())
@@ -297,8 +308,7 @@ if __name__ == "__main__":
     avant_1990 = df[df["annee"] < 1990]
     print("Part avant 1990 :", round(avant_1990["a_synopsis"].mean() * 100), "%")
 
-    print("\nPalmes d'or :", df["palme_or"].sum())
-    print("Récompenses suprêmes (Palme d'or + Grand Prix historique) :", df["recompense_supreme"].sum())
+    print("\nPalmes d'or (Grand Prix historique inclus) :", df["palme_or"].sum())
     toutes_les_annees = set(df["annee"])
-    annees_primees = set(df[df["recompense_supreme"]]["annee"])
-    print("Années sans récompense suprême :", sorted(int(a) for a in toutes_les_annees - annees_primees))
+    annees_primees = set(df[df["palme_or"]]["annee"])
+    print("Années sans Palme d'or :", sorted(int(a) for a in toutes_les_annees - annees_primees))
