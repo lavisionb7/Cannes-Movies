@@ -8,6 +8,7 @@ import pandas as pd
 DOSSIER_DONNEES = Path(__file__).parent.parent / "donnees"
 FICHIER_BRUT = DOSSIER_DONNEES / "cannes_films.json"
 FICHIER_PROPRE = DOSSIER_DONNEES / "cannes_films_clean.json"
+FICHIER_PROPRE_CSV = DOSSIER_DONNEES / "cannes_films_clean.csv"
 FICHIER_BILAN = Path(__file__).parent / "choix_nettoyage.md"
 
 # Variantes d'écriture → nom retenu
@@ -267,6 +268,29 @@ def exporter(df, chemin):
     df.to_json(chemin, orient="records", force_ascii=False, indent=2)
 
 
+def liste_en_texte(valeur):
+    """Transforme une liste en texte pour le CSV, avec ' | ' entre les éléments (comme le CSV de Léo).
+    Les personnes {nom, role, lien} deviennent 'NOM (rôle)'."""
+    if not isinstance(valeur, list):
+        return valeur
+    morceaux = []
+    for element in valeur:
+        if isinstance(element, dict):                       # crédits et casting
+            nom, role = element.get("nom", ""), element.get("role", "")
+            morceaux.append(f"{nom} ({role})" if role else nom)
+        else:
+            morceaux.append(str(element))
+    return " | ".join(morceaux)
+
+
+def exporter_csv(df, chemin):
+    """Même contenu que le JSON, en CSV : séparateur ';', listes séparées par ' | '."""
+    df_csv = df.copy()
+    for colonne in df_csv.columns:
+        df_csv[colonne] = df_csv[colonne].apply(liste_en_texte)
+    df_csv.to_csv(chemin, sep=";", index=False, encoding="utf-8-sig")   # utf-8-sig : accents OK dans Excel
+
+
 # ---------- Programme principal ----------
 
 def nettoyer(chemin_brut, chemin_propre):
@@ -283,6 +307,8 @@ def nettoyer(chemin_brut, chemin_propre):
         return df
 
     exporter(df, chemin_propre)
+    exporter_csv(df, FICHIER_PROPRE_CSV)
+    print("Fichiers écrits :", chemin_propre.name, "et", FICHIER_PROPRE_CSV.name)
     FICHIER_BILAN.write_text(generer_bilan(df, brut), encoding="utf-8")
     print("\nBilan écrit dans", FICHIER_BILAN.name)
     return df
